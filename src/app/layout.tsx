@@ -35,14 +35,19 @@
 // }
 
 
-
-
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Live Poll Studio",
-  description: "Create interactive polls and track live responses.",
+  description:
+    "Create interactive polls, publish shareable voting pages, and monitor live analytics.",
 };
 
 export default function RootLayout({
@@ -52,7 +57,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className={inter.className}>{children}</body>
     </html>
   );
 }

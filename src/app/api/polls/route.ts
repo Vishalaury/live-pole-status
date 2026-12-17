@@ -132,17 +132,95 @@
 
 
 
+// import { NextResponse } from "next/server";
+// import { prisma } from "@/lib/prisma";
+// import { pollSchema } from "@/lib/validation";
+
+// function safeParse<T>(value: string, fallback: T): T {
+//   try {
+//     return JSON.parse(value);
+//   } catch {
+//     return fallback;
+//   }
+// }
+
+// export async function GET() {
+//   try {
+//     const polls = await prisma.poll.findMany({
+//       orderBy: { createdAt: "desc" },
+//       include: {
+//         _count: { select: { votes: true } },
+//       },
+//     });
+
+//     return NextResponse.json(
+//       polls.map((poll) => ({
+//         ...poll,
+//         options: safeParse<string[]>(poll.options, []),
+//         theme: safeParse<Record<string, unknown>>(poll.theme, {}),
+//         totalVotes: poll._count.votes,
+//       }))
+//     );
+//   } catch (error) {
+//     console.error("GET /api/polls ERROR:", error);
+//     return NextResponse.json(
+//       { error: "Failed to fetch polls" },
+//       { status: 500 }
+//     );
+//   }
+// }
+
+// export async function POST(request: Request) {
+//   try {
+//     const body = await request.json();
+//     const parsed = pollSchema.safeParse(body);
+
+//     if (!parsed.success) {
+//       return NextResponse.json(
+//         { error: "Invalid poll data", details: parsed.error.flatten() },
+//         { status: 400 }
+//       );
+//     }
+
+//     const { question, options, status, theme } = parsed.data;
+
+//     const poll = await prisma.poll.create({
+//       data: {
+//         question,
+//         options: JSON.stringify(options),
+//         status,
+//         theme: JSON.stringify(theme),
+//       },
+//     });
+
+//     return NextResponse.json(
+//       {
+//         ...poll,
+//         options,
+//         theme,
+//       },
+//       { status: 201 }
+//     );
+//   } catch (error) {
+//     console.error("POST /api/polls ERROR:", error);
+//     return NextResponse.json(
+//       { error: "Failed to create poll" },
+//       { status: 500 }
+//     );
+//   }
+// }
+
+
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { pollSchema } from "@/lib/validation";
+import { getValidationErrorMessage, pollSchema } from "@/lib/validation";
+import {
+  parsePollOptions,
+  parsePollTheme,
+  readJsonBody,
+} from "@/lib/poll-helpers";
 
-function safeParse<T>(value: string, fallback: T): T {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
-  }
-}
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
@@ -155,9 +233,13 @@ export async function GET() {
 
     return NextResponse.json(
       polls.map((poll) => ({
-        ...poll,
-        options: safeParse<string[]>(poll.options, []),
-        theme: safeParse<Record<string, unknown>>(poll.theme, {}),
+        id: poll.id,
+        question: poll.question,
+        options: parsePollOptions(poll.options),
+        status: poll.status,
+        theme: parsePollTheme(poll.theme),
+        createdAt: poll.createdAt,
+        updatedAt: poll.updatedAt,
         totalVotes: poll._count.votes,
       }))
     );
@@ -172,12 +254,24 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const parsed = pollSchema.safeParse(body);
+    const bodyResult = await readJsonBody(request);
+    if (!bodyResult.ok) {
+      return NextResponse.json(
+        { error: "Invalid JSON payload" },
+        { status: 400 }
+      );
+    }
 
+    const parsed = pollSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid poll data", details: parsed.error.flatten() },
+        {
+          error: getValidationErrorMessage(parsed.error),
+          details: parsed.error.issues.map((issue) => ({
+            field: issue.path.join("."),
+            message: issue.message,
+          })),
+        },
         { status: 400 }
       );
     }
@@ -195,9 +289,14 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        ...poll,
+        id: poll.id,
+        question: poll.question,
         options,
+        status: poll.status,
         theme,
+        createdAt: poll.createdAt,
+        updatedAt: poll.updatedAt,
+        totalVotes: 0,
       },
       { status: 201 }
     );
